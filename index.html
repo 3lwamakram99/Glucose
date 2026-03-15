@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>GlucoCheck — Blood Sugar Tracker on Base</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.1/ethers.umd.min.js"></script>
+<style>
+:root{
+  --rose:#e8336d;--rose-light:#ff6b9d;--rose-dim:#7a1a3a;
+  --teal:#0ab3a0;--teal-light:#2ee8d3;--teal-dark:#065a50;
+  --cream:#fff8f5;--cream2:#fef0ea;
+  --dark:#0d1117;--dark2:#161c24;--dark3:#1e2736;
+  --text:#f0e8e0;--text-mid:#b8a8a0;--text-dim:#6a5a54;
+  --green:#22c55e;--amber:#f59e0b;--red:#ef4444;--blue:#3b82f6;
+  --border:rgba(232,51,109,0.18);--border-t:rgba(10,179,160,0.2);
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{background:var(--dark);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;overflow-x:hidden;}
+
+/* ── BACKGROUND ── */
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.bg-mesh{
+  position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 10%,rgba(232,51,109,0.12) 0%,transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 80%,rgba(10,179,160,0.10) 0%,transparent 60%),
+    radial-gradient(ellipse 50% 60% at 60% 30%,rgba(59,130,246,0.06) 0%,transparent 60%);
+  animation:meshshift 20s ease-in-out infinite alternate;
+}
+@keyframes meshshift{
+  0%{background-position:0% 0%,100% 100%,60% 30%;}
+  100%{background-position:10% 5%,90% 90%,55% 35%;}
+}
+.bg-dots{
+  position:absolute;inset:0;
+  background-image:radial-gradient(circle,rgba(232,51,109,0.12) 1px,transparent 1px);
+  background-size:32px 32px;
+}
+.bg-cross{
+  position:absolute;inset:0;
+  background-image:
+    linear-gradient(rgba(10,179,160,0.04) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(10,179,160,0.04) 1px,transparent 1px);
+  background-size:64px 64px;
+}
+.pulse-ring{
+  position:absolute;border-radius:50%;border:1px solid;
+  animation:pulseout 4s ease-out infinite;
+}
+.pr1{width:300px;height:300px;top:-80px;right:10%;border-color:rgba(232,51,109,0.12);animation-delay:0s;}
+.pr2{width:500px;height:500px;top:-180px;right:5%;border-color:rgba(232,51,109,0.06);animation-delay:1.5s;}
+.pr3{width:200px;height:200px;bottom:10%;left:-50px;border-color:rgba(10,179,160,0.12);animation-delay:0.8s;}
+@keyframes pulseout{0%{transform:scale(.8);opacity:.8;}100%{transform:scale(1.4);opacity:0;}}
+.float-cross{position:absolute;font-size:24px;opacity:0.06;animation:floatcross 12s ease-in-out infinite;}
+.fc1{top:15%;left:8%;animation-delay:0s;}
+.fc2{top:60%;right:12%;animation-delay:3s;}
+.fc3{top:35%;left:45%;animation-delay:6s;}
+.fc4{bottom:20%;right:30%;animation-delay:2s;}
+@keyframes floatcross{0%,100%{transform:translateY(0) rotate(0deg);}50%{transform:translateY(-15px) rotate(10deg);}}
+
+/* ── HEADER ── */
+header{
+  position:sticky;top:0;z-index:300;
+  background:rgba(13,17,23,0.92);backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+  height:74px;padding:0 36px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+header::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--rose),var(--teal),var(--rose),transparent);opacity:0.5;}
+@media(max-width:640px){header{padding:0 16px;height:64px;}}
+
+.logo{display:flex;align-items:center;gap:14px;}
+/* Nurse + cross SVG */
+.logo-svg{width:52px;height:52px;flex-shrink:0;filter:drop-shadow(0 0 10px rgba(232,51,109,0.5));animation:nursebob 3s ease-in-out infinite;}
+@keyframes nursebob{0%,100%{transform:translateY(0);}50%{transform:translateY(-4px);}}
+.brand{font-family:'Playfair Display',serif;font-size:20px;font-weight:700;color:var(--rose-light);text-shadow:0 0 20px rgba(232,51,109,0.4);}
+.brand-sub{font-size:9px;color:var(--text-dim);letter-spacing:.2em;text-transform:uppercase;margin-top:1px;}
+
+.hdr-right{display:flex;align-items:center;gap:10px;}
+.net-pill{display:flex;align-items:center;gap:7px;padding:6px 12px;background:rgba(232,51,109,0.08);border:1px solid var(--border);border-radius:100px;font-size:10px;color:var(--text-mid);white-space:nowrap;}
+.ndot{width:6px;height:6px;border-radius:50%;background:#ef4444;transition:all .4s;}
+.ndot.live{background:var(--green);box-shadow:0 0 8px var(--green);animation:dotpulse 2s ease-in-out infinite;}
+@keyframes dotpulse{0%,100%{box-shadow:0 0 4px var(--green);}50%{box-shadow:0 0 14px var(--green),0 0 24px rgba(34,197,94,0.3);}}
+#connect-btn{display:flex;align-items:center;gap:7px;padding:9px 20px;background:linear-gradient(135deg,rgba(232,51,109,0.15),rgba(232,51,109,0.25));border:1px solid var(--rose);border-radius:8px;color:var(--rose-light);font-family:'DM Sans',sans-serif;font-size:11px;font-weight:600;letter-spacing:.1em;cursor:pointer;text-transform:uppercase;white-space:nowrap;position:relative;overflow:hidden;transition:all .25s;}
+#connect-btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,transparent,rgba(255,255,255,0.12),transparent);transform:translateX(-100%);transition:transform .4s;}
+#connect-btn:hover::before{transform:translateX(100%);}
+#connect-btn:hover{box-shadow:0 0 22px rgba(232,51,109,0.4);transform:translateY(-1px);}
+#connect-btn.connected{border-color:var(--green);color:var(--green);background:rgba(34,197,94,0.08);font-size:10px;}
+
+/* ── PAGE ── */
+.page{position:relative;z-index:1;max-width:920px;margin:0 auto;padding:48px 22px 100px;}
+@media(max-width:600px){.page{padding:28px 14px 80px;}}
+
+/* ── HERO ── */
+.hero{text-align:center;margin-bottom:44px;}
+.hero-badge{display:inline-flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.28em;text-transform:uppercase;color:var(--teal-light);margin-bottom:16px;padding:5px 16px;background:rgba(10,179,160,0.08);border:1px solid rgba(10,179,160,0.22);border-radius:100px;}
+.hero-badge::before,.hero-badge::after{content:'✦';font-size:7px;}
+h1{font-family:'Playfair Display',serif;font-size:clamp(30px,5.5vw,60px);font-weight:700;line-height:1.1;margin-bottom:12px;}
+.h1a{color:var(--text);}
+.h1b{background:linear-gradient(90deg,var(--rose-light),var(--teal-light),var(--rose-light));background-size:200%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:gradshift 5s linear infinite;}
+@keyframes gradshift{0%{background-position:0%;}100%{background-position:200%;}}
+.hero-desc{font-size:14px;color:var(--text-mid);line-height:1.8;max-width:520px;margin:0 auto;}
+
+/* ── INPUT CARD ── */
+.input-card{
+  background:linear-gradient(145deg,rgba(22,28,36,0.95),rgba(30,39,54,0.9));
+  border:1px solid var(--border);border-radius:24px;
+  position:relative;overflow:hidden;
+  box-shadow:0 24px 80px rgba(0,0,0,0.5),0 0 0 1px rgba(232,51,109,0.05);
+  margin-bottom:28px;
+  padding:32px;
+}
+.input-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--rose),var(--teal),var(--rose),transparent);}
+.input-card::after{content:'';position:absolute;top:-120px;right:-100px;width:280px;height:280px;background:radial-gradient(circle,rgba(232,51,109,0.07) 0%,transparent 70%);pointer-events:none;}
+
+.ic-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:28px;}
+.ic-title{font-family:'Playfair Display',serif;font-size:18px;font-weight:600;color:var(--rose-light);}
+.unit-toggle{display:flex;gap:2px;background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:3px;}
+.unit-btn{padding:5px 14px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:.06em;cursor:pointer;border:none;background:transparent;color:var(--text-dim);transition:all .2s;text-transform:uppercase;}
+.unit-btn.active{background:var(--rose);color:white;box-shadow:0 2px 8px rgba(232,51,109,0.35);}
+
+/* Glucose input big display */
+.glucose-input-wrap{
+  display:flex;align-items:center;gap:0;
+  background:rgba(0,0,0,0.35);
+  border:2px solid var(--border);border-radius:16px;
+  overflow:hidden;margin-bottom:24px;
+  transition:border-color .2s,box-shadow .2s;
+}
+.glucose-input-wrap:focus-within{border-color:var(--rose);box-shadow:0 0 0 4px rgba(232,51,109,0.1);}
+#glucose-input{
+  flex:1;background:transparent;border:none;outline:none;
+  color:var(--text);font-family:'Playfair Display',serif;
+  font-size:52px;font-weight:400;padding:20px 24px;
+  text-align:center;letter-spacing:-.02em;
+  width:100%;
+}
+#glucose-input::placeholder{color:var(--text-dim);}
+.unit-label{
+  padding:0 24px;font-size:14px;font-weight:600;
+  color:var(--rose-light);letter-spacing:.1em;text-transform:uppercase;
+  border-left:1px solid var(--border);min-width:80px;text-align:center;
+}
+
+/* Preset buttons */
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px;}
+.preset-btn{
+  padding:7px 14px;border-radius:8px;font-size:12px;font-weight:500;
+  cursor:pointer;border:1px solid;transition:all .18s;
+  background:transparent;
+}
+.preset-btn:hover{transform:translateY(-1px);}
+.pre-low{border-color:rgba(59,130,246,0.4);color:#60a5fa;}
+.pre-low:hover{background:rgba(59,130,246,0.12);}
+.pre-norm{border-color:rgba(34,197,94,0.4);color:#4ade80;}
+.pre-norm:hover{background:rgba(34,197,94,0.12);}
+.pre-high{border-color:rgba(245,158,11,0.4);color:#fbbf24;}
+.pre-high:hover{background:rgba(245,158,11,0.12);}
+.pre-danger{border-color:rgba(239,68,68,0.4);color:#f87171;}
+.pre-danger:hover{background:rgba(239,68,68,0.12);}
+
+/* Analyze button */
+#analyze-btn{
+  width:100%;padding:18px;
+  background:linear-gradient(135deg,var(--rose-dim),var(--rose),var(--rose-light));
+  background-size:200% 100%;background-position:0% center;
+  border:none;border-radius:14px;
+  color:white;font-family:'Playfair Display',serif;font-size:16px;font-weight:700;
+  letter-spacing:.06em;cursor:pointer;
+  transition:all .3s;position:relative;overflow:hidden;
+}
+#analyze-btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,transparent,rgba(255,255,255,0.18),transparent);transform:translateX(-100%);transition:transform .45s;}
+#analyze-btn:hover::before{transform:translateX(100%);}
+#analyze-btn:hover{background-position:100% center;box-shadow:0 10px 32px rgba(232,51,109,0.45);transform:translateY(-2px);}
+#analyze-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none;}
+
+/* Tx strip */
+#txstrip{padding:12px 16px;border-radius:10px;font-size:11px;display:none;align-items:center;gap:10px;line-height:1.5;margin-top:16px;}
+#txstrip.pending{display:flex;background:rgba(232,51,109,0.07);border:1px solid rgba(232,51,109,0.25);color:var(--rose-light);}
+#txstrip.confirmed{display:flex;background:rgba(34,197,94,0.07);border:1px solid rgba(34,197,94,0.25);color:var(--green);}
+#txstrip.failed{display:flex;background:rgba(239,68,68,0.07);border:1px solid rgba(239,68,68,0.25);color:var(--red);}
+.spinner{width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;flex-shrink:0;}
+@keyframes sp{to{transform:rotate(360deg);}}
+
+/* ── RESULT CARD ── */
+.result-card{
+  border-radius:24px;padding:32px;
+  position:relative;overflow:hidden;
+  margin-bottom:28px;
+  animation:cardin .5s cubic-bezier(.34,1.56,.64,1);
+  display:none;
+}
+@keyframes cardin{from{opacity:0;transform:translateY(20px) scale(.97);}to{opacity:1;transform:none;}}
+.result-card.show{display:block;}
+
+.result-card.state-severe-low{background:linear-gradient(145deg,rgba(30,20,50,0.96),rgba(40,25,70,0.94));border:1px solid rgba(139,92,246,0.4);}
+.result-card.state-low{background:linear-gradient(145deg,rgba(20,25,50,0.96),rgba(25,35,65,0.94));border:1px solid rgba(59,130,246,0.4);}
+.result-card.state-low-normal{background:linear-gradient(145deg,rgba(15,30,25,0.96),rgba(20,45,35,0.94));border:1px solid rgba(34,197,94,0.35);}
+.result-card.state-normal{background:linear-gradient(145deg,rgba(10,35,28,0.96),rgba(15,50,38,0.94));border:1px solid rgba(34,197,94,0.5);}
+.result-card.state-prediabetes{background:linear-gradient(145deg,rgba(35,25,10,0.96),rgba(50,35,10,0.94));border:1px solid rgba(245,158,11,0.4);}
+.result-card.state-diabetes{background:linear-gradient(145deg,rgba(40,20,10,0.96),rgba(55,28,10,0.94));border:1px solid rgba(239,68,68,0.4);}
+.result-card.state-severe-high{background:linear-gradient(145deg,rgba(40,10,10,0.96),rgba(60,12,12,0.94));border:1px solid rgba(239,68,68,0.6);}
+
+.rc-top{display:flex;align-items:flex-start;gap:20px;margin-bottom:24px;flex-wrap:wrap;}
+.rc-icon-wrap{flex-shrink:0;}
+.rc-icon{font-size:52px;display:block;animation:iconpulse 2s ease-in-out infinite;}
+@keyframes iconpulse{0%,100%{transform:scale(1);}50%{transform:scale(1.08);}}
+.rc-state{flex:1;}
+.rc-value{font-family:'Playfair Display',serif;font-size:48px;font-weight:700;line-height:1;}
+.rc-unit{font-size:16px;font-weight:400;margin-left:4px;opacity:.7;}
+.rc-label{font-family:'Playfair Display',serif;font-size:20px;font-weight:600;margin-top:6px;margin-bottom:4px;}
+.rc-range{font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.6;}
+
+/* Status bar */
+.glucose-bar-wrap{margin-bottom:24px;}
+.gb-label{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim);margin-bottom:8px;}
+.glucose-bar{height:12px;border-radius:100px;position:relative;overflow:visible;background:linear-gradient(90deg,#8b5cf6 0%,#3b82f6 14%,#22c55e 28%,#16a34a 43%,#f59e0b 65%,#ef4444 80%,#dc2626 100%);box-shadow:0 2px 12px rgba(0,0,0,0.4);}
+.gb-needle{position:absolute;top:-6px;width:4px;height:24px;background:white;border-radius:2px;box-shadow:0 0 8px rgba(255,255,255,0.8);transform:translateX(-50%);transition:left .8s cubic-bezier(.34,1.56,.64,1);}
+.gb-labels{display:flex;justify-content:space-between;margin-top:6px;font-size:9px;color:var(--text-dim);}
+
+/* Advice sections */
+.advice-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;}
+@media(max-width:600px){.advice-grid{grid-template-columns:1fr;}}
+.advice-box{background:rgba(0,0,0,0.25);border-radius:12px;padding:16px;}
+.advice-box-title{font-size:10px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.advice-box ul{list-style:none;display:flex;flex-direction:column;gap:6px;}
+.advice-box li{font-size:12px;color:var(--text-mid);line-height:1.5;display:flex;align-items:flex-start;gap:8px;}
+.advice-box li::before{content:'›';flex-shrink:0;font-size:14px;}
+
+.warning-box{border-radius:12px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:flex-start;gap:12px;font-size:13px;line-height:1.6;}
+.warning-box.danger{background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#fca5a5;}
+.warning-box.caution{background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:#fcd34d;}
+.warning-box.good{background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.25);color:#86efac;}
+
+.next-steps{background:rgba(10,179,160,0.08);border:1px solid rgba(10,179,160,0.2);border-radius:12px;padding:18px;}
+.ns-title{font-family:'Playfair Display',serif;font-size:14px;color:var(--teal-light);margin-bottom:10px;}
+.ns-list{list-style:none;display:flex;flex-direction:column;gap:8px;}
+.ns-list li{font-size:12px;color:var(--text-mid);display:flex;align-items:flex-start;gap:10px;}
+.ns-list li .step-num{min-width:20px;height:20px;border-radius:50%;background:var(--teal);color:white;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;}
+
+/* Disclaimer */
+.disclaimer{margin-top:16px;padding:12px 16px;background:rgba(0,0,0,0.2);border-radius:8px;font-size:10px;color:var(--text-dim);line-height:1.6;text-align:center;}
+
+/* ── STATS ROW ── */
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px;}
+@media(max-width:500px){.stats-row{grid-template-columns:1fr;}}
+.stat-card{background:rgba(22,28,36,0.8);border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center;transition:border-color .2s,transform .2s;}
+.stat-card:hover{border-color:var(--rose);transform:translateY(-2px);}
+.stat-n{font-family:'Playfair Display',serif;font-size:28px;font-weight:700;color:var(--rose-light);}
+.stat-l{font-size:10px;color:var(--text-dim);letter-spacing:.12em;text-transform:uppercase;margin-top:4px;}
+
+/* ── HISTORY ── */
+.sec-h{display:flex;align-items:center;gap:14px;margin:36px 0 16px;font-family:'Playfair Display',serif;font-size:17px;color:var(--rose-light);}
+.sec-h::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--border),transparent);}
+.hist-list{display:flex;flex-direction:column;gap:10px;}
+.hist-item{background:rgba(22,28,36,0.8);border:1px solid var(--border);border-radius:12px;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;animation:cardin .4s cubic-bezier(.34,1.56,.64,1);transition:border-color .2s;cursor:pointer;}
+.hist-item:hover{border-color:var(--border-t);}
+.hi-left{display:flex;align-items:center;gap:12px;}
+.hi-val{font-family:'Playfair Display',serif;font-size:22px;font-weight:600;}
+.hi-state{font-size:11px;color:var(--text-mid);margin-top:2px;}
+.hi-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+.hi-right{text-align:right;}
+.hi-time{font-size:10px;color:var(--text-dim);}
+.hi-hash{font-size:10px;color:var(--teal-light);cursor:pointer;}
+.hi-hash:hover{text-decoration:underline;}
+.state-empty{text-align:center;padding:44px 20px;border:1px dashed var(--border);border-radius:14px;color:var(--text-dim);font-size:13px;line-height:1.9;}
+
+/* ── ADMIN ── */
+.admin-panel{margin-top:36px;background:rgba(22,28,36,0.8);border:1px solid rgba(232,51,109,0.15);border-radius:16px;overflow:hidden;display:none;}
+.admin-head{padding:16px 22px;display:flex;align-items:center;gap:12px;cursor:pointer;border-bottom:1px solid rgba(232,51,109,0.1);transition:background .2s;}
+.admin-head:hover{background:rgba(232,51,109,0.04);}
+.admin-icon{width:32px;height:32px;border-radius:8px;background:rgba(232,51,109,0.1);border:1px solid rgba(232,51,109,0.25);display:flex;align-items:center;justify-content:center;font-size:15px;}
+.admin-title{font-family:'Playfair Display',serif;font-size:14px;color:var(--rose-light);}
+.admin-exp{color:var(--rose-light);font-size:12px;margin-left:auto;transition:transform .3s;}
+.admin-exp.open{transform:rotate(180deg);}
+.admin-body{padding:22px;display:none;}
+.admin-body.on{display:block;}
+.mf{display:flex;flex-direction:column;gap:5px;flex:1;min-width:120px;}
+.ml{font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:var(--text-dim);}
+.mi{background:rgba(0,0,0,.5);border:1px solid var(--border);border-radius:8px;padding:9px 13px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:12px;outline:none;width:100%;}
+.mi:focus{border-color:var(--rose);}
+.admin-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+.ob{padding:9px 16px;border-radius:8px;border:none;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:all .2s;white-space:nowrap;}
+.obp{background:rgba(232,51,109,0.15);color:var(--rose-light);border:1px solid rgba(232,51,109,0.3);}
+.obp:hover{background:rgba(232,51,109,0.25);}
+.obd{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.28);}
+.obd:hover{background:rgba(239,68,68,.2);}
+
+/* ── TOAST ── */
+#toast{position:fixed;bottom:24px;right:24px;z-index:9999;background:rgba(13,17,23,.97);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:12px;color:var(--text);max-width:340px;box-shadow:0 12px 40px rgba(0,0,0,.5);transform:translateY(80px);opacity:0;transition:all .35s cubic-bezier(.34,1.56,.64,1);display:flex;align-items:center;gap:9px;line-height:1.5;}
+#toast.show{transform:translateY(0);opacity:1;}
+#toast.success{border-color:rgba(34,197,94,.35);}
+#toast.error{border-color:rgba(239,68,68,.35);}
+#toast.info{border-color:rgba(232,51,109,.35);}
+.ti{font-size:15px;flex-shrink:0;}
+
+footer{border-top:1px solid var(--border);padding:20px 36px;display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--text-dim);letter-spacing:.08em;flex-wrap:wrap;gap:12px;position:relative;z-index:1;}
+footer a{color:var(--rose-light);text-decoration:none;}
+footer a:hover{color:var(--teal-light);}
+</style>
+</head>
+<body>
+
+<div class="bg">
+  <div class="bg-mesh"></div>
+  <div class="bg-dots"></div>
+  <div class="bg-cross"></div>
+  <div class="pulse-ring pr1"></div>
+  <div class="pulse-ring pr2"></div>
+  <div class="pulse-ring pr3"></div>
+  <div class="float-cross fc1">➕</div>
+  <div class="float-cross fc2">🩺</div>
+  <div class="float-cross fc3">💊</div>
+  <div class="float-cross fc4">🩸</div>
+</div>
+
+<header>
+  <div class="logo">
+    <!-- Nurse with medical tools SVG -->
+    <svg class="logo-svg" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="uniform" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fff8f5"/>
+          <stop offset="100%" stop-color="#ffe8e0"/>
+        </linearGradient>
+        <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f8c8a0"/>
+          <stop offset="100%" stop-color="#e8a878"/>
+        </linearGradient>
+        <linearGradient id="cross" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#e8336d"/>
+          <stop offset="100%" stop-color="#ff6b9d"/>
+        </linearGradient>
+        <linearGradient id="scope" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#0ab3a0"/>
+          <stop offset="100%" stop-color="#2ee8d3"/>
+        </linearGradient>
+      </defs>
+      <!-- Body / uniform -->
+      <path d="M10 52 L10 36 Q10 30 16 28 L20 26 L26 30 L32 26 L36 28 Q42 30 42 36 L42 52Z" fill="url(#uniform)"/>
+      <!-- Red cross on chest -->
+      <rect x="23" y="32" width="6" height="14" rx="1.5" fill="url(#cross)" opacity=".9"/>
+      <rect x="18" y="37" width="16" height="4" rx="1.5" fill="url(#cross)" opacity=".9"/>
+      <!-- Collar -->
+      <path d="M20 26 L22 30 L26 28 L30 30 L32 26 Q30 24 26 24 Q22 24 20 26Z" fill="#e8d0c8"/>
+      <!-- Neck -->
+      <rect x="23" y="22" width="6" height="5" rx="2" fill="url(#skin)"/>
+      <!-- Head -->
+      <ellipse cx="26" cy="16" rx="10" ry="11" fill="url(#skin)"/>
+      <!-- Nurse cap -->
+      <path d="M16 12 Q17 5 26 4 Q35 5 36 12 Q33 10 26 10 Q19 10 16 12Z" fill="url(#uniform)"/>
+      <!-- Red cross on cap -->
+      <rect x="24" y="5.5" width="4" height="8" rx="1" fill="url(#cross)"/>
+      <rect x="22" y="8" width="8" height="2.5" rx="1" fill="url(#cross)"/>
+      <!-- Cap band -->
+      <path d="M16 12 Q19 13 26 13 Q33 13 36 12" stroke="#e8d0c8" stroke-width="1.5" fill="none"/>
+      <!-- Hair -->
+      <path d="M16 14 Q16 8 26 7 Q36 8 36 14 Q34 11 26 11 Q18 11 16 14Z" fill="#3a2010"/>
+      <!-- Face -->
+      <ellipse cx="22.5" cy="17" rx="1.8" ry="1.4" fill="white"/>
+      <ellipse cx="29.5" cy="17" rx="1.8" ry="1.4" fill="white"/>
+      <circle cx="23" cy="17" r="1.1" fill="#2a3a6a"/>
+      <circle cx="30" cy="17" r="1.1" fill="#2a3a6a"/>
+      <circle cx="23.4" cy="16.5" r=".4" fill="white"/>
+      <circle cx="30.4" cy="16.5" r=".4" fill="white"/>
+      <path d="M22.5 19.8 Q26 21.5 29.5 19.8" stroke="#d08060" stroke-width=".9" fill="none" stroke-linecap="round"/>
+      <!-- Eyebrows -->
+      <path d="M21 15.2 Q23 14 24.5 15" stroke="#3a2010" stroke-width="1" fill="none" stroke-linecap="round"/>
+      <path d="M27.5 15 Q29 14 31 15.2" stroke="#3a2010" stroke-width="1" fill="none" stroke-linecap="round"/>
+      <!-- Stethoscope -->
+      <path d="M14 34 Q10 30 10 25 Q10 20 15 20 Q20 20 20 25" stroke="url(#scope)" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <circle cx="15.5" cy="20" r="2.5" fill="none" stroke="url(#scope)" stroke-width="1.5"/>
+      <circle cx="15.5" cy="20" r="1.2" fill="var(--teal)"/>
+      <circle cx="10" cy="34" r="3" fill="url(#scope)"/>
+      <circle cx="10" cy="34" r="1.5" fill="white" opacity=".7"/>
+      <!-- Clipboard / chart in right hand -->
+      <rect x="36" y="28" width="11" height="14" rx="2" fill="white" opacity=".9"/>
+      <rect x="38" y="26" width="7" height="3" rx="1" fill="#ccc"/>
+      <line x1="38" y1="32" x2="45" y2="32" stroke="#e8336d" stroke-width="1" opacity=".6"/>
+      <line x1="38" y1="35" x2="45" y2="35" stroke="#aaa" stroke-width=".8" opacity=".5"/>
+      <line x1="38" y1="38" x2="43" y2="38" stroke="#aaa" stroke-width=".8" opacity=".5"/>
+      <!-- Small glucose meter -->
+      <rect x="5" y="38" width="8" height="11" rx="2" fill="#1e2736"/>
+      <rect x="6" y="39" width="6" height="4" rx="1" fill="#0ab3a0" opacity=".8"/>
+      <circle cx="9" cy="46" r="1" fill="#e8336d"/>
+    </svg>
+    <div>
+      <div class="brand">GlucoCheck</div>
+      <div class="brand-sub">Blood Sugar · Base Blockchain</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div class="net-pill"><div class="ndot" id="ndot"></div><span id="net-name">Not Connected</span></div>
+    <button id="connect-btn" onclick="connectWallet()">🩺 Connect</button>
+  </div>
+</header>
+
+<div class="page">
+
+  <div class="hero">
+    <div class="hero-badge">On-Chain · Medical AI · Base Blockchain</div>
+    <h1>
+      <span class="h1a">Blood Sugar </span>
+      <span class="h1b">Analysis & Advisor</span>
+    </h1>
+    <p class="hero-desc">Enter your blood glucose reading to instantly get your health status, medical advice, and recommendations. Every test is securely recorded on Base blockchain.</p>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-row">
+    <div class="stat-card"><div class="stat-n" id="s-total">0</div><div class="stat-l">Total Tests</div></div>
+    <div class="stat-card"><div class="stat-n" id="s-mine">0</div><div class="stat-l">My Tests</div></div>
+    <div class="stat-card"><div class="stat-n" id="s-last">—</div><div class="stat-l">Last Reading</div></div>
+  </div>
+
+  <!-- INPUT CARD -->
+  <div class="input-card">
+    <div class="ic-head">
+      <div class="ic-title">🩸 Enter Your Blood Sugar Level</div>
+      <div class="unit-toggle">
+        <button class="unit-btn active" id="btn-mgdl" onclick="setUnit('mgdl')">mg/dL</button>
+        <button class="unit-btn" id="btn-mmol" onclick="setUnit('mmol')">mmol/L</button>
+      </div>
+    </div>
+
+    <div class="glucose-input-wrap">
+      <input type="number" id="glucose-input" placeholder="120" min="1" max="1000" step="0.1" oninput="onGlucoseInput()"/>
+      <div class="unit-label" id="unit-display">mg/dL</div>
+    </div>
+
+    <!-- Quick presets -->
+    <div class="presets">
+      <button class="preset-btn pre-low"    onclick="setPreset(55)">55 — Hypoglycemia</button>
+      <button class="preset-btn pre-norm"   onclick="setPreset(90)">90 — Normal</button>
+      <button class="preset-btn pre-high"   onclick="setPreset(150)">150 — Pre-diabetic</button>
+      <button class="preset-btn pre-danger" onclick="setPreset(280)">280 — High Alert</button>
+    </div>
+
+    <button id="analyze-btn" onclick="doAnalyze()">
+      🔬 Analyze &amp; Record on Base
+    </button>
+
+    <div id="txstrip">
+      <div class="spinner" id="txspinner" style="display:none"></div>
+      <span id="txmsg"></span>
+    </div>
+  </div>
+
+  <!-- RESULT CARD -->
+  <div class="result-card" id="result-card"></div>
+
+  <!-- HISTORY -->
+  <div class="sec-h">My Reading History</div>
+  <div class="hist-list" id="hist-list">
+    <div class="state-empty">
+      🩺 No readings yet.<br>Enter your blood sugar above to begin your on-chain health record.
+    </div>
+  </div>
+
+  <!-- ADMIN — hidden from public -->
+  <div class="admin-panel" id="admin-panel">
+    <div class="admin-head" onclick="toggleAdmin()">
+      <div class="admin-icon">⚙</div>
+      <div>
+        <div class="admin-title">Admin Panel</div>
+        <div style="font-size:9px;color:var(--text-dim);margin-top:1px;letter-spacing:.1em">Contract Management</div>
+      </div>
+      <div class="admin-exp" id="adminexp">▼</div>
+    </div>
+    <div class="admin-body" id="admin-body">
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:14px;line-height:1.7">Set fee (0=free) · Withdraw ETH · Pause contract</div>
+      <div class="admin-row">
+        <div class="mf"><div class="ml">Reading Fee (wei)</div><input type="number" class="mi" id="aw-fee" placeholder="0"/></div>
+        <button class="ob obp" onclick="adminSetFee()" style="align-self:flex-end">Set Fee</button>
+      </div>
+      <div class="admin-row">
+        <div class="mf"><div class="ml">Withdraw to</div><input type="text" class="mi" id="aw-withdraw" placeholder="0x…"/></div>
+        <button class="ob obp" onclick="adminWithdraw()" style="align-self:flex-end">Withdraw</button>
+      </div>
+      <div class="admin-row">
+        <button class="ob obd" id="pause-btn" onclick="adminPause()">Pause Contract</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"><span class="ti" id="ticon">🩺</span><span id="tmsg"></span></div>
+
+<footer>
+  <span>GlucoCheck 🩺 · <a href="https://base.org" target="_blank">Base Blockchain</a> · Not medical advice</span>
+  <span><a href="#" onclick="openBasescan()">Basescan</a> · <a href="https://remix.ethereum.org" target="_blank">Remix IDE</a></span>
+</footer>
+
+<script>
+// ── CONFIG ──
+const _OWNER = "0x8731f248c8f810168c1b58675609667f3bf8476a"; // private
+const BASE_ID = 8453, BASE_TST = 84532;
+let CONTRACT_ADDR = new URLSearchParams(location.search).get("contract")
+                  || localStorage.getItem("gc_contract")
+                  || "0xd31A09c8eD270891d3A75F9106Ef5105a8CF6762";
+
+const ABI = [
+  "function recordReading(uint256 glucoseLevel, uint8 state, string unit) payable",
+  "function getStats() view returns (uint256 total, uint256 fee, bool paused)",
+  "function getUserReadings(address user) view returns (tuple(address user,uint256 glucoseLevel,uint8 state,string unit,uint256 timestamp)[])",
+  "function readingFee() view returns (uint256)",
+  "function setFee(uint256 fee)",
+  "function setPaused(bool _p)",
+  "function withdraw(address payable to)",
+  "event GlucoseRecorded(address indexed user,uint256 glucoseLevel,uint8 state,string unit,uint256 timestamp)"
+];
+
+// ── GLUCOSE KNOWLEDGE BASE ──
+const STATES = [
+  {
+    id:0, key:"severe-low", label:"Severe Hypoglycemia",
+    icon:"🚨", color:"#8b5cf6",
+    range:"Below 54 mg/dL (3.0 mmol/L)",
+    rangeMgdl:[0,53],
+    warning:{type:"danger", msg:"⚠️ MEDICAL EMERGENCY — This is dangerously low. Act immediately!"},
+    symptoms:["Severe confusion or disorientation","Seizures or unconsciousness","Extreme shakiness","Loss of coordination"],
+    immediate:["Call emergency services (911) immediately","If conscious: consume 15–20g fast sugar (juice, glucose tabs)","Do NOT leave the person alone","Glucagon injection if available"],
+    foods:["4 glucose tablets","½ cup (120ml) fruit juice","Regular soda (not diet)","1 tablespoon honey"],
+    avoid:["Any physical activity","Driving or operating machinery","Being alone — call someone now","Waiting — act immediately"],
+    nextSteps:["Emergency medical attention required","Call your doctor immediately after stabilizing","Monitor every 15 minutes","Inform family members of your condition"]
+  },
+  {
+    id:1, key:"low", label:"Hypoglycemia",
+    icon:"🔵", color:"#3b82f6",
+    range:"54–69 mg/dL (3.0–3.8 mmol/L)",
+    rangeMgdl:[54,69],
+    warning:{type:"caution", msg:"⚡ Your blood sugar is low. Take action to raise it now."},
+    symptoms:["Shakiness and trembling","Sweating and clamminess","Hunger and irritability","Headache or dizziness"],
+    immediate:["Consume 15–20g fast-acting carbohydrates","Rest and sit down","Recheck in 15 minutes","If no improvement, consume another 15g"],
+    foods:["4 oz (120ml) orange juice","½ can regular soda","1 tablespoon sugar","Glucose tablets (as directed)"],
+    avoid:["Skipping your next meal","Exercising until levels normalize","Driving until back to normal","High-fat foods (slow absorption)"],
+    nextSteps:["Eat a small snack with protein after stabilizing","Contact your doctor if this happens frequently","Review your medication dosages","Keep fast-acting sugar with you always"]
+  },
+  {
+    id:2, key:"low-normal", label:"Low Normal",
+    icon:"🟢", color:"#22c55e",
+    range:"70–99 mg/dL (3.9–5.5 mmol/L)",
+    rangeMgdl:[70,99],
+    warning:{type:"good", msg:"✅ Your blood sugar is in the lower normal range. Great!"},
+    symptoms:["No symptoms expected","You are doing well","Continue monitoring regularly"],
+    immediate:["No immediate action required","Have a balanced snack if feeling hungry","Stay hydrated"],
+    foods:["Balanced meals with complex carbs","Lean proteins","Healthy fats (avocado, nuts)","Vegetables and fiber"],
+    avoid:["Long periods without eating","Excessive sugar intake","Skipping meals","Over-exercising without fueling"],
+    nextSteps:["Continue your current healthy routine","Check levels before and after meals","Exercise regularly (30 min/day)","Annual HbA1c check with your doctor"]
+  },
+  {
+    id:3, key:"normal", label:"Normal (Ideal)",
+    icon:"💚", color:"#16a34a",
+    range:"100–125 mg/dL (5.6–6.9 mmol/L)",
+    rangeMgdl:[100,125],
+    warning:{type:"good", msg:"🎉 Excellent! Your blood sugar is in the ideal normal range."},
+    symptoms:["No symptoms","Optimal energy levels","Clear thinking","Good overall health"],
+    immediate:["Maintain your current lifestyle","Keep up your healthy habits","Stay consistent with monitoring"],
+    foods:["Mediterranean diet foods","Whole grains (quinoa, oats)","Vegetables (especially leafy greens)","Berries and low-GI fruits"],
+    avoid:["Excessive processed foods","Sugary drinks","Sedentary lifestyle","Stress (raises cortisol and glucose)"],
+    nextSteps:["Continue regular monitoring","Maintain healthy weight","30–60 min moderate exercise daily","Annual health checkup"]
+  },
+  {
+    id:4, key:"prediabetes", label:"Pre-Diabetes",
+    icon:"🟡", color:"#f59e0b",
+    range:"126–179 mg/dL (7.0–9.9 mmol/L)",
+    rangeMgdl:[126,179],
+    warning:{type:"caution", msg:"⚠️ Pre-diabetic range. Lifestyle changes can prevent progression to diabetes."},
+    symptoms:["Increased thirst","Frequent urination","Fatigue","Blurred vision (occasional)"],
+    immediate:["Limit carbohydrates and sugar intake","Go for a 20-minute walk","Drink 2 glasses of water","Avoid eating more for 2 hours"],
+    foods:["Non-starchy vegetables","Lean chicken or fish","Legumes and beans","Nuts and seeds"],
+    avoid:["White bread, rice, pasta","Sugary drinks and juices","Fried and processed foods","Alcohol"],
+    nextSteps:["Schedule a doctor appointment","Consider dietary counseling","Increase daily physical activity","Lose 5–7% of body weight if overweight","Monitor blood sugar daily"]
+  },
+  {
+    id:5, key:"diabetes", label:"Diabetic Range",
+    icon:"🔴", color:"#ef4444",
+    range:"180–249 mg/dL (10.0–13.8 mmol/L)",
+    rangeMgdl:[180,249],
+    warning:{type:"danger", msg:"🚨 Blood sugar is in the diabetic range. Medical attention recommended."},
+    symptoms:["Excessive thirst and dry mouth","Frequent urination","Fatigue and weakness","Headache","Blurred vision"],
+    immediate:["Do NOT eat any carbohydrates","Drink plenty of water","Light walking if safe (helps lower glucose)","Check ketones if you have diabetes","Contact your doctor today"],
+    foods:["Water and herbal tea only","If insulin dependent — take prescribed dose","Cinnamon tea (may help slightly)"],
+    avoid:["Any sugar or carbohydrates","Fruit juice or soda","Heavy exercise (check with doctor)","Alcohol completely"],
+    nextSteps:["Contact your doctor immediately","Check blood sugar every 2 hours","Review your medication","Consider HbA1c testing","Strict dietary changes required","Daily blood sugar monitoring essential"]
+  },
+  {
+    id:6, key:"severe-high", label:"Severe Hyperglycemia",
+    icon:"🚨", color:"#dc2626",
+    range:"250+ mg/dL (13.9+ mmol/L)",
+    rangeMgdl:[250,9999],
+    warning:{type:"danger", msg:"🚨 CRITICAL — Dangerously high blood sugar. Seek immediate medical help!"},
+    symptoms:["Extreme thirst and dry mouth","Frequent urination","Fruity-smelling breath (DKA)","Nausea and vomiting","Abdominal pain","Confusion or difficulty concentrating"],
+    immediate:["CALL EMERGENCY SERVICES NOW","Check for ketones in urine","If on insulin — contact doctor for correction dose","Drink water slowly (do not overdo it)","Do NOT exercise — can worsen DKA"],
+    foods:["Only water — no food","Medical treatment required first"],
+    avoid:["All carbohydrates and sugar","Exercise","Driving","Being alone — this is an emergency"],
+    nextSteps:["Emergency room visit required","Ketoacidosis (DKA) screening needed","IV fluids may be required","Insulin management review","Daily monitoring — multiple times per day","Urgent endocrinologist referral"]
+  }
+];
+
+function classifyGlucose(mgdl) {
+  if (mgdl < 54)   return STATES[0];
+  if (mgdl < 70)   return STATES[1];
+  if (mgdl < 100)  return STATES[2];
+  if (mgdl < 126)  return STATES[3];
+  if (mgdl < 180)  return STATES[4];
+  if (mgdl < 250)  return STATES[5];
+  return STATES[6];
+}
+
+// State
+let provider, signer, contract;
+let userAddr = null, isOwner = false, isPaused = false;
+let currentUnit = "mgdl";
+let readingHistory = [];
+
+// ── BOOT ──
+window.addEventListener("DOMContentLoaded", () => {
+  if (CONTRACT_ADDR) localStorage.setItem("gc_contract", CONTRACT_ADDR);
+  if (window.ethereum && localStorage.getItem("gc_auto") === "1") connectWallet(true);
+});
+
+function setUnit(u) {
+  currentUnit = u;
+  document.getElementById("unit-display").textContent = u === "mgdl" ? "mg/dL" : "mmol/L";
+  document.getElementById("btn-mgdl").classList.toggle("active", u === "mgdl");
+  document.getElementById("btn-mmol").classList.toggle("active", u === "mmol");
+  document.getElementById("glucose-input").placeholder = u === "mgdl" ? "120" : "6.7";
+  document.getElementById("glucose-input").value = "";
+  document.getElementById("result-card").classList.remove("show");
+}
+
+function setPreset(mgdl) {
+  const val = currentUnit === "mgdl" ? mgdl : +(mgdl / 18.0182).toFixed(1);
+  document.getElementById("glucose-input").value = val;
+}
+
+function onGlucoseInput() {
+  // Live preview could go here
+}
+
+function toMgdl(val) {
+  return currentUnit === "mgdl" ? val : Math.round(val * 18.0182);
+}
+
+// ── ANALYZE + RECORD ON BASE ──
+async function doAnalyze() {
+  const raw = parseFloat(document.getElementById("glucose-input").value);
+  if (!raw || raw <= 0) { toast("Enter your blood sugar level", "error"); return; }
+
+  const mgdl = toMgdl(raw);
+  if (mgdl < 1 || mgdl > 1000) { toast("Please enter a valid glucose reading", "error"); return; }
+
+  const state = classifyGlucose(mgdl);
+
+  // Show result immediately
+  renderResult(mgdl, raw, state);
+
+  // Auto-connect wallet if needed
+  if (!userAddr) {
+    setStrip("pending", false, "🔗 Connecting wallet to record on Base...");
+    try { await connectWallet(false); }
+    catch(e) { setStrip("failed", false, "Wallet connection cancelled"); setTimeout(clearStrip, 5000); return; }
+  }
+  if (!userAddr) { setStrip("failed", false, "Wallet not connected"); setTimeout(clearStrip, 5000); return; }
+
+  if (!contract) {
+    setStrip("failed", false, "⚠ Add ?contract=0xADDRESS to URL after deploying");
+    setTimeout(clearStrip, 6000); return;
+  }
+  if (isPaused) { toast("Contract is paused", "error"); return; }
+
+  const btn = document.getElementById("analyze-btn");
+  btn.disabled = true; btn.textContent = "⏳ Confirm in wallet...";
+  setStrip("pending", false, "Waiting for wallet confirmation...");
+
+  try {
+    let fee = 0n;
+    try { fee = await contract.readingFee(); } catch(_) {}
+
+    const tx = await contract.recordReading(
+      BigInt(mgdl), BigInt(state.id), currentUnit,
+      { value: fee }
+    );
+
+    setStrip("pending", true,
+      `⛓ Submitted · <a href="https://basescan.org/tx/${tx.hash}" target="_blank" style="color:var(--rose-light)">${tx.hash.slice(0,16)}...</a>`
+    );
+    toast("Transaction submitted! Confirming on Base...", "info");
+
+    const receipt = await tx.wait();
+
+    setStrip("confirmed", false,
+      `✅ Recorded on Base · Block #${receipt.blockNumber} · ` +
+      `<a href="https://basescan.org/tx/${tx.hash}" target="_blank" style="color:var(--green);text-decoration:underline">${tx.hash.slice(0,16)}...</a>`
+    );
+    toast("✅ Reading recorded on Base blockchain!", "success");
+
+    // Add to history
+    readingHistory.unshift({ mgdl, raw, unit: currentUnit, state, hash: tx.hash, block: receipt.blockNumber, ts: Date.now() });
+    renderHistory();
+    document.getElementById("s-mine").textContent = readingHistory.length;
+    document.getElementById("s-last").textContent = mgdl + " mg/dL";
+
+    setTimeout(clearStrip, 14000);
+
+  } catch(e) {
+    const msg = e?.reason || e?.shortMessage || e?.message || "Failed";
+    if (e?.code === 4001 || msg.includes("rejected") || msg.includes("denied")) {
+      setStrip("failed", false, "❌ Transaction rejected"); toast("Cancelled", "error");
+    } else {
+      setStrip("failed", false, "❌ " + msg.slice(0, 80)); toast("Error: " + msg.slice(0, 60), "error");
+    }
+    setTimeout(clearStrip, 8000);
+  } finally {
+    btn.disabled = false; btn.textContent = "🔬 Analyze & Record on Base";
+  }
+}
+
+// ── RENDER RESULT ──
+function renderResult(mgdl, raw, state) {
+  const card = document.getElementById("result-card");
+  card.className = `result-card show state-${state.key}`;
+
+  // Needle position (0–600 mg/dL scale capped)
+  const needlePct = Math.min(Math.max((mgdl / 400) * 100, 2), 98);
+
+  card.innerHTML = `
+    <div class="rc-top">
+      <div class="rc-icon-wrap"><span class="rc-icon">${state.icon}</span></div>
+      <div class="rc-state">
+        <div class="rc-value" style="color:${state.color}">
+          ${currentUnit === "mgdl" ? mgdl : raw.toFixed(1)}
+          <span class="rc-unit">${currentUnit === "mgdl" ? "mg/dL" : "mmol/L"}</span>
+        </div>
+        <div class="rc-label" style="color:${state.color}">${state.label}</div>
+        <div class="rc-range">${state.range}</div>
+      </div>
+    </div>
+
+    <div class="glucose-bar-wrap">
+      <div class="gb-label">Blood Glucose Scale</div>
+      <div class="glucose-bar">
+        <div class="gb-needle" id="gb-needle" style="left:${needlePct}%"></div>
+      </div>
+      <div class="gb-labels">
+        <span>&lt;54</span><span>70</span><span>100</span><span>126</span><span>180</span><span>250+</span>
+      </div>
+    </div>
+
+    <div class="warning-box ${state.warning.type}">
+      <span style="font-size:18px;flex-shrink:0">${state.icon}</span>
+      <span>${state.warning.msg}</span>
+    </div>
+
+    <div class="advice-grid">
+      <div class="advice-box">
+        <div class="advice-box-title" style="color:${state.color}">🔴 Symptoms to Watch</div>
+        <ul>${state.symptoms.map(s => `<li>${s}</li>`).join("")}</ul>
+      </div>
+      <div class="advice-box">
+        <div class="advice-box-title" style="color:var(--teal-light)">⚡ Immediate Actions</div>
+        <ul>${state.immediate.map(s => `<li>${s}</li>`).join("")}</ul>
+      </div>
+      <div class="advice-box">
+        <div class="advice-box-title" style="color:var(--green)">✅ Recommended Foods</div>
+        <ul>${state.foods.map(s => `<li>${s}</li>`).join("")}</ul>
+      </div>
+      <div class="advice-box">
+        <div class="advice-box-title" style="color:var(--amber)">🚫 What to Avoid</div>
+        <ul>${state.avoid.map(s => `<li>${s}</li>`).join("")}</ul>
+      </div>
+    </div>
+
+    <div class="next-steps">
+      <div class="ns-title">📋 Recommended Next Steps</div>
+      <ul class="ns-list">
+        ${state.nextSteps.map((s,i) => `<li><span class="step-num">${i+1}</span><span>${s}</span></li>`).join("")}
+      </ul>
+    </div>
+
+    <div class="disclaimer">
+      ⚕️ This tool is for informational purposes only and does not constitute medical advice.
+      Always consult a qualified healthcare professional for medical decisions.
+    </div>
+  `;
+
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ── HISTORY ──
+function renderHistory() {
+  const el = document.getElementById("hist-list");
+  if (!readingHistory.length) {
+    el.innerHTML = `<div class="state-empty">🩺 No readings yet.<br>Enter your blood sugar above to begin your on-chain health record.</div>`;
+    return;
+  }
+  const dotColors = ["#8b5cf6","#3b82f6","#22c55e","#16a34a","#f59e0b","#ef4444","#dc2626"];
+  el.innerHTML = readingHistory.map(h => `
+    <div class="hist-item" onclick="rerenderResult(${h.mgdl})">
+      <div class="hi-left">
+        <div class="hi-dot" style="background:${dotColors[h.state.id]}"></div>
+        <div>
+          <div class="hi-val" style="color:${dotColors[h.state.id]}">${h.raw} <span style="font-size:13px;opacity:.6">${h.unit === "mgdl" ? "mg/dL" : "mmol/L"}</span></div>
+          <div class="hi-state">${h.state.label}</div>
+        </div>
+      </div>
+      <div class="hi-right">
+        <div class="hi-time">${new Date(h.ts).toLocaleString()}</div>
+        ${h.hash !== "on-chain" ? `<div class="hi-hash" onclick="event.stopPropagation();window.open('https://basescan.org/tx/${h.hash}','_blank')">${h.hash.slice(0,14)}...</div>` : ""}
+      </div>
+    </div>
+  `).join("");
+}
+
+function rerenderResult(mgdl) {
+  const state = classifyGlucose(mgdl);
+  renderResult(mgdl, currentUnit === "mgdl" ? mgdl : +(mgdl/18.0182).toFixed(1), state);
+}
+
+// ── WALLET ──
+async function connectWallet(silent=false) {
+  if (!window.ethereum) { if (!silent) toast("Install MetaMask to record readings on-chain", "error"); return; }
+  try {
+    provider = new ethers.BrowserProvider(window.ethereum);
+    await provider.send("eth_requestAccounts", []);
+    signer   = await provider.getSigner();
+    userAddr = await signer.getAddress();
+    await switchToBase();
+    localStorage.setItem("gc_auto", "1");
+    await afterConnect();
+  } catch(e) { if (!silent) toast("Connection failed: "+(e.message||""), "error"); }
+}
+
+async function switchToBase() {
+  const net = await provider.getNetwork();
+  if (Number(net.chainId) === BASE_ID) return;
+  try {
+    await window.ethereum.request({ method:"wallet_switchEthereumChain", params:[{chainId:"0x"+BASE_ID.toString(16)}] });
+  } catch(e) {
+    if (e.code === 4902) {
+      await window.ethereum.request({ method:"wallet_addEthereumChain", params:[{
+        chainId:"0x"+BASE_ID.toString(16), chainName:"Base",
+        nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
+        rpcUrls:["https://mainnet.base.org"], blockExplorerUrls:["https://basescan.org"]
+      }]});
+    }
+  }
+}
+
+async function afterConnect() {
+  const net = await provider.getNetwork();
+  const cid = Number(net.chainId);
+  const lbl = cid===BASE_ID?"Base Mainnet":cid===BASE_TST?"Base Sepolia":"Chain "+cid;
+  document.getElementById("ndot").classList.add("live");
+  document.getElementById("net-name").textContent = lbl;
+  const short = userAddr.slice(0,6)+"…"+userAddr.slice(-4);
+  const btn = document.getElementById("connect-btn");
+  btn.innerHTML = `✓ ${short}`; btn.classList.add("connected");
+
+  if (CONTRACT_ADDR) {
+    contract = new ethers.Contract(CONTRACT_ADDR, ABI, signer);
+    try {
+      const [total,,paused_] = await contract.getStats();
+      isPaused = paused_;
+      isOwner  = userAddr.toLowerCase() === _OWNER.toLowerCase();
+      if (isOwner) document.getElementById("admin-panel").style.display = "block";
+      document.getElementById("s-total").textContent = total.toString();
+      await loadOnChainHistory();
+    } catch(e) { console.warn("Contract:", e.message); }
+  } else {
+    toast("Wallet connected! Add ?contract=0xADDRESS to URL after deploying", "info");
+  }
+
+  window.ethereum.removeAllListeners("accountsChanged");
+  window.ethereum.removeAllListeners("chainChanged");
+  window.ethereum.on("accountsChanged", () => connectWallet(true));
+  window.ethereum.on("chainChanged", () => location.reload());
+  toast("Connected: "+short, "success");
+}
+
+async function loadOnChainHistory() {
+  if (!contract || !userAddr) return;
+  try {
+    const records = await contract.getUserReadings(userAddr);
+    readingHistory = [...records].reverse().slice(0, 30).map(r => {
+      const mgdl = Number(r.glucoseLevel);
+      const unit = r.unit || "mgdl";
+      const raw  = unit === "mmol" ? +(mgdl/18.0182).toFixed(1) : mgdl;
+      return { mgdl, raw, unit, state: classifyGlucose(mgdl), hash: "on-chain", block: 0, ts: Number(r.timestamp)*1000 };
+    });
+    renderHistory();
+    document.getElementById("s-mine").textContent = readingHistory.length;
+    if (readingHistory.length) document.getElementById("s-last").textContent = readingHistory[0].mgdl+" mg/dL";
+  } catch(e) { console.warn("History:", e.message); }
+}
+
+// ── ADMIN ──
+async function adminSetFee(){
+  if(!contract||!isOwner){toast("Owner only","error");return;}
+  const fee=document.getElementById("aw-fee").value;
+  try{const tx=await contract.setFee(BigInt(fee||0));toast("Setting...","info");await tx.wait();toast("Fee updated","success");}
+  catch(e){toast("Error: "+(e.reason||e.message),"error");}
+}
+async function adminWithdraw(){
+  if(!contract||!isOwner){toast("Owner only","error");return;}
+  const to=document.getElementById("aw-withdraw").value.trim();
+  if(!to){toast("Enter address","error");return;}
+  try{const tx=await contract.withdraw(to);toast("Withdrawing...","info");await tx.wait();toast("Withdrawn","success");}
+  catch(e){toast("Error: "+(e.reason||e.message),"error");}
+}
+async function adminPause(){
+  if(!contract||!isOwner){toast("Owner only","error");return;}
+  try{const tx=await contract.setPaused(!isPaused);await tx.wait();isPaused=!isPaused;document.getElementById("pause-btn").textContent=isPaused?"Unpause":"Pause Contract";toast(isPaused?"Paused":"Unpaused","success");}
+  catch(e){toast("Error: "+(e.reason||e.message),"error");}
+}
+function toggleAdmin(){document.getElementById("admin-body").classList.toggle("on");document.getElementById("adminexp").classList.toggle("open");}
+
+// ── UI ──
+function setStrip(t,s,h){const el=document.getElementById("txstrip"),sp=document.getElementById("txspinner"),m=document.getElementById("txmsg");el.className=t;sp.style.display=s?"block":"none";m.innerHTML=h;}
+function clearStrip(){document.getElementById("txstrip").className="";}
+function openBasescan(){if(CONTRACT_ADDR)window.open("https://basescan.org/address/"+CONTRACT_ADDR,"_blank");else toast("Deploy contract first","info");}
+
+let toastTimer;
+function toast(msg,type="info"){
+  const icons={success:"✅",error:"❌",info:"🩺"};
+  document.getElementById("ticon").textContent=icons[type]||"🩺";
+  document.getElementById("tmsg").textContent=msg;
+  const t=document.getElementById("toast");t.className="show "+type;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.className="";},5000);
+}
+</script>
+</body>
+</html>
